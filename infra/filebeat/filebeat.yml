@@ -1,0 +1,18 @@
+filebeat.inputs:
+  - type: log
+    id: ews-simulator
+    enabled: true
+    paths:
+      - /var/log/ews-sim/simulator.log
+    fields:
+      source: ews-simulator
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["logstash:5044"]
+
+processors:
+  - add_host_metadata: ~
+  - add_cloud_metadata: ~
+
+setup.template.enabled: false

@@ -1,0 +1,45 @@
+HTTP_5XX_SPIKE:
+  probability: 0.3
+  severity: ERROR
+  platforms:
+    - nginx_error
+    - api_json
+  message: HTTP 5xx spike detected
+  enabled: true
+
+DB_CONN_TIMEOUT:
+  probability: 0.25
+  severity: ERROR
+  platforms:
+    - java_app
+    - linux_syslog
+    - api_json
+  message: Database connection timeout
+  enabled: true
+
+CACHE_WARMUP_FAIL:
+  probability: 0.15
+  severity: WARN
+  platforms:
+    - linux_syslog
+    - api_json
+  message: Cache warmup failed, retry scheduled
+  enabled: true
+
+AUTH_RATE_LIMIT:
+  probability: 0.2
+  severity: WARN
+  platforms:
+    - nginx_error
+    - api_json
+  message: Auth rate limiting engaged for client burst
+  enabled: true
+
+QUEUE_BACKPRESSURE:
+  probability: 0.1
+  severity: CRITICAL
+  platforms:
+    - java_app
+    - linux_syslog
+  message: Worker queue backpressure threshold exceeded
+  enabled: true

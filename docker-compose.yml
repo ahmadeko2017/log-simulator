@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  backend:
+    build: ./backend
+    environment:
+      SIM_EVENTS_PER_SECOND: "5"
+      SIM_FILE_SINK: "true"
+      SIM_FILE_PATH: /data/logs/simulator.log
+      SIM_CORS_ORIGINS: "http://localhost:5173,http://localhost:4173"
+    volumes:
+      - ./data/logs:/data/logs
+      - ./backend/scenarios.yaml:/app/scenarios.yaml:ro
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ./Dockerfile
+    environment:
+      VITE_API_BASE: "http://localhost:8000"
+    ports:
+      - "5173:4173"
+    depends_on:
+      - backend
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    user: root
+    volumes:
+      - ./infra/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./data/logs:/var/log/ews-sim:ro
+    depends_on:
+      - logstash
+    command: ["--strict.perms=false", "-e"]
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.15.3
+    environment:
+      - xpack.monitoring.enabled=false
+    ports:
+      - "5044:5044"
+    volumes:
+      - ./infra/logstash/pipeline.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    depends_on:
+      - elasticsearch
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+
+volumes:
+  esdata:
+    driver: local

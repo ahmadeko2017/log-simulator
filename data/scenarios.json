@@ -1,0 +1,292 @@
+{
+  "HTTP_5XX_SPIKE": {
+    "id": "HTTP_5XX_SPIKE",
+    "name": "HTTP 5xx Spike",
+    "application": null,
+    "severity": "ERROR",
+    "probability": 0.0,
+    "platforms": [
+      "nginx_error",
+      "api_json"
+    ],
+    "message": "HTTP 5xx spike detected",
+    "enabled": false,
+    "pattern": "5\\d{2}\\s",
+    "burst_rate": 0.9,
+    "burst_duration_sec": 30,
+    "cooldown_rate": 0.08,
+    "expected_alert": "P1 within 2m (HTTP 5xx spike)"
+  },
+  "DB_CONN_TIMEOUT": {
+    "id": "DB_CONN_TIMEOUT",
+    "name": "DB Connection Timeout",
+    "application": null,
+    "severity": "ERROR",
+    "probability": 0.22,
+    "platforms": [
+      "java_app",
+      "linux_syslog",
+      "api_json"
+    ],
+    "message": "Database connection timeout",
+    "enabled": false,
+    "pattern": "(timeout|Timed out|ORA-12170)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": "P1 within 3m (DB timeout)"
+  },
+  "CACHE_STAMPEDE": {
+    "id": "CACHE_STAMPEDE",
+    "name": "Cache Stampede",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.14,
+    "platforms": [
+      "linux_syslog",
+      "api_json"
+    ],
+    "message": "Cache stampede / thundering herd detected",
+    "enabled": false,
+    "pattern": "cache (miss|stampede|thundering herd)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "AUTH_BRUTE_FORCE": {
+    "id": "AUTH_BRUTE_FORCE",
+    "name": "Auth Brute Force",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.31,
+    "platforms": [
+      "nginx_error",
+      "api_json"
+    ],
+    "message": "Auth brute force / credential stuffing",
+    "enabled": true,
+    "pattern": "(401|429).*(login|auth|token)",
+    "burst_rate": 0.6,
+    "burst_duration_sec": 25,
+    "cooldown_rate": 0.05,
+    "expected_alert": null
+  },
+  "TLS_HANDSHAKE_FAIL": {
+    "id": "TLS_HANDSHAKE_FAIL",
+    "name": "TLS Handshake Fail",
+    "application": null,
+    "severity": "ERROR",
+    "probability": 0.08,
+    "platforms": [
+      "nginx_error",
+      "api_json"
+    ],
+    "message": "TLS handshake failure to upstream",
+    "enabled": false,
+    "pattern": "(SSL_do_handshake|handshake failure|certificate verify failed)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "UPSTREAM_RESET": {
+    "id": "UPSTREAM_RESET",
+    "name": "Upstream Reset",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.1,
+    "platforms": [
+      "nginx_error",
+      "api_json"
+    ],
+    "message": "Upstream connection reset by peer",
+    "enabled": false,
+    "pattern": "connection reset by peer",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "GC_PAUSE": {
+    "id": "GC_PAUSE",
+    "name": "GC Pause High",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.08,
+    "platforms": [
+      "java_app"
+    ],
+    "message": "Long GC pause detected",
+    "enabled": false,
+    "pattern": "(Full GC|Stop-the-world|GC pause)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "OOM_KILLED": {
+    "id": "OOM_KILLED",
+    "name": "OOM Killed",
+    "application": null,
+    "severity": "CRITICAL",
+    "probability": 0.05,
+    "platforms": [
+      "linux_syslog",
+      "java_app",
+      "api_json"
+    ],
+    "message": "Process killed: out of memory",
+    "enabled": false,
+    "pattern": "(OOM|OutOfMemoryError|Killed process)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "DISK_FULL": {
+    "id": "DISK_FULL",
+    "name": "Disk Full",
+    "application": null,
+    "severity": "CRITICAL",
+    "probability": 0.04,
+    "platforms": [
+      "linux_syslog",
+      "api_json"
+    ],
+    "message": "Disk space critically low",
+    "enabled": false,
+    "pattern": "(No space left on device|disk full|ENOSPC)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "RATE_LIMIT_BURST": {
+    "id": "RATE_LIMIT_BURST",
+    "name": "429 Rate Limit Burst",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.1,
+    "platforms": [
+      "api_json",
+      "nginx_error"
+    ],
+    "message": "429 rate limit burst observed",
+    "enabled": false,
+    "pattern": "(429|rate limit exceeded|too many requests)",
+    "burst_rate": 0.7,
+    "burst_duration_sec": 20,
+    "cooldown_rate": 0.04,
+    "expected_alert": "P2 within 5m (429 burst)"
+  },
+  "KAFKA_LAG": {
+    "id": "KAFKA_LAG",
+    "name": "Kafka Consumer Lag",
+    "application": null,
+    "severity": "ERROR",
+    "probability": 0.07,
+    "platforms": [
+      "linux_syslog",
+      "api_json",
+      "mq_broker"
+    ],
+    "message": "Kafka consumer lag high",
+    "enabled": false,
+    "pattern": "(lag|consumer.*behind|offset commit failure)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "K8S_CRASHLOOP": {
+    "id": "K8S_CRASHLOOP",
+    "name": "K8s CrashLoop",
+    "application": null,
+    "severity": "ERROR",
+    "probability": 0.06,
+    "platforms": [
+      "linux_syslog",
+      "api_json"
+    ],
+    "message": "Pod restarting: CrashLoopBackOff",
+    "enabled": false,
+    "pattern": "(CrashLoopBackOff|Back-off restarting failed container)",
+    "burst_rate": 0.25,
+    "burst_duration_sec": 15,
+    "cooldown_rate": 0.02,
+    "expected_alert": "P2 within 5m (CrashLoop)"
+  },
+  "NOISE_CACHE_INFO": {
+    "id": "NOISE_CACHE_INFO",
+    "name": "Noise Cache Info",
+    "application": null,
+    "severity": "INFO",
+    "probability": 0.43,
+    "platforms": [
+      "linux_syslog",
+      "api_json"
+    ],
+    "message": "Cache miss handled gracefully",
+    "enabled": false,
+    "pattern": "cache miss",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "K8S_NODE_PRESSURE": {
+    "id": "K8S_NODE_PRESSURE",
+    "name": "K8s Node Pressure",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.05,
+    "platforms": [
+      "k8s_event",
+      "linux_syslog"
+    ],
+    "message": "Node under memory pressure",
+    "enabled": false,
+    "pattern": "(MemoryPressure|DiskPressure)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "AWS_THROTTLE": {
+    "id": "AWS_THROTTLE",
+    "name": "AWS Throttle",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.06,
+    "platforms": [
+      "aws_cloudwatch",
+      "api_json"
+    ],
+    "message": "AWS API throttling detected",
+    "enabled": false,
+    "pattern": "(Throttling|Rate exceeded)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  },
+  "MQ_BACKLOG": {
+    "id": "MQ_BACKLOG",
+    "name": "MQ Backlog",
+    "application": null,
+    "severity": "WARN",
+    "probability": 0.06,
+    "platforms": [
+      "mq_broker",
+      "linux_syslog"
+    ],
+    "message": "Message backlog rising",
+    "enabled": false,
+    "pattern": "(backlog|queue length|lag)",
+    "burst_rate": null,
+    "burst_duration_sec": null,
+    "cooldown_rate": null,
+    "expected_alert": null
+  }
+}
