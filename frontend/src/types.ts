@@ -14,6 +14,29 @@ export interface Scenario {
   burst_duration_sec?: number | null;
   cooldown_rate?: number | null;
   expected_alert?: string | null;
+  java_overrides?: Record<string, string> | null;
+  java_stacktrace_enabled?: boolean | null;
+  java_field_flags?: Record<string, boolean> | null;
+  linux_overrides?: Record<string, string> | null;
+  linux_field_flags?: Record<string, boolean> | null;
+}
+
+export interface EventContext {
+  trace_id?: string;
+  span_id?: string;
+  user_id?: string;
+  tenant?: string;
+  region?: string;
+  env?: string;
+  ip_address?: string;
+  thread_name?: string;
+  logger_name?: string;
+  reason?: string;
+  session_id?: string;
+  http_method?: string;
+  http_path?: string;
+  user_agent?: string;
+  exception?: string;
 }
 
 export interface EventRecord {
@@ -27,7 +50,7 @@ export interface EventRecord {
   env: string;
   message: string;
   platforms: string[];
-  extra: Record<string, unknown>;
+  extra: Record<string, unknown> & EventContext;
   formatted: Record<string, string>;
 }
 

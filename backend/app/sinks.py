@@ -10,12 +10,17 @@ from .models import Event, Severity
 
 LINUX_TIME_FMT = "%b %d %H:%M:%S"
 NGINX_TIME_FMT = "%Y/%m/%d %H:%M:%S"
-JAVA_TIME_FMT = "%Y-%m-%d %H:%M:%S"
+JAVA_TIME_FMT = "%Y-%m-%d %H:%M:%S.%f"
 ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def _fmt_time(ts: datetime, fmt: str) -> str:
     return ts.astimezone().strftime(fmt)
+
+
+def _fmt_time_ms(ts: datetime, fmt: str) -> str:
+    """Format time with millisecond precision."""
+    return ts.astimezone().strftime(fmt)[:-3]
 
 
 def format_platform_logs(event: Event) -> Dict[str, str]:
@@ -28,18 +33,71 @@ def format_platform_logs(event: Event) -> Dict[str, str]:
     severity = event.severity
 
     platform_logs: Dict[str, str] = {}
-    platform_logs["linux_syslog"] = (
-        f"{_fmt_time(ts, LINUX_TIME_FMT)} {host} {service}[{_pid_hint(event)}]: "
-        f"{severity.value} - {message}"
-    )
+    linux_host = event.extra.get("linux_host") or host
+    linux_service = event.extra.get("linux_service") or service
+    linux_severity = event.extra.get("linux_severity") or severity.value
+    linux_message = event.extra.get("linux_message") or message
+    linux_pid = event.extra.get("linux_pid") or _pid_hint(event)
+    linux_flags: Dict[str, bool] = event.extra.get("linux_field_flags") or {}
+    lf = lambda key, default=True: bool(linux_flags.get(key, default))
+    syslog_parts = []
+    syslog_parts.append(_fmt_time(ts, LINUX_TIME_FMT))
+    host_part = linux_host if lf("host") else "-"
+    syslog_parts.append(host_part)
+    service_part = f"{linux_service}[{linux_pid}]" if lf("service") else "-"
+    syslog_parts.append(service_part)
+    severity_part = linux_severity if lf("severity") else ""
+    msg_part = linux_message if lf("message") else ""
+    line = " ".join(syslog_parts) + ": "
+    if severity_part and msg_part:
+        line += f"{severity_part} - {msg_part}"
+    elif severity_part:
+        line += severity_part
+    elif msg_part:
+        line += msg_part
+    platform_logs["linux_syslog"] = line
     platform_logs["nginx_error"] = (
         f"{_fmt_time(ts, NGINX_TIME_FMT)} [{severity.value.lower()}] upstream timeout"
         if "timeout" in message.lower()
         else f"{_fmt_time(ts, NGINX_TIME_FMT)} [{severity.value.lower()}] {message}"
     )
-    platform_logs["java_app"] = (
-        f"{_fmt_time(ts, JAVA_TIME_FMT)} {severity.value} Controller : {scenario}"
-    )
+    java_service_tag = _java_service_tag(service)
+    thread = event.extra.get("thread_name") or "http-nio-8080-exec-1"
+    logger_name = event.extra.get("logger_name") or f"{service}.Controller"
+    user = event.extra.get("user_name") or event.extra.get("user_id") or "-"
+    reason = event.extra.get("reason") or message
+    ip = event.extra.get("ip_address") or host
+    trace = event.extra.get("trace_id") or "-"
+    span = event.extra.get("span_id") or "-"
+    session = event.extra.get("session_id") or "-"
+    method = event.extra.get("http_method") or "POST"
+    path = event.extra.get("http_path") or "/api/login"
+    agent = event.extra.get("user_agent") or "Java/17"
+    tenant = event.extra.get("tenant") or "-"
+    env = event.extra.get("env") or "-"
+    exception = event.extra.get("exception")
+    include_stack = event.extra.get("stacktrace_enabled", True)
+    flags: Dict[str, bool] = event.extra.get("java_field_flags") or {}
+    enabled = lambda key, default=True: bool(flags.get(key, default))
+    lines = [
+        f"{_fmt_time_ms(ts, JAVA_TIME_FMT)} {severity.value} [{java_service_tag}] [{thread}]",
+        f"{logger_name} - {message}",
+    ]
+    if enabled("user"):
+        lines.append(f"User: {user} (tenant={tenant}, env={env})")
+    if enabled("reason"):
+        lines.append(f"Reason: {reason}")
+    if enabled("ip"):
+        lines.append(f"IP: {ip}")
+    if enabled("trace"):
+        lines.append(f"TraceID: {trace} | Span: {span} | Session: {session} | Req: {method} {path}")
+    if enabled("agent"):
+        lines.append(f"Agent: {agent}")
+    stacktrace = _stacktrace_lines(logger_name, exception) if include_stack else []
+    if stacktrace:
+        lines.append("Stacktrace:")
+        lines.extend(stacktrace)
+    platform_logs["java_app"] = "\n".join(lines)
     platform_logs["api_json"] = (
         f'{{"level":"{severity.value}","scenario":"{scenario}","msg":"{message}"}}'
     )
@@ -122,3 +180,21 @@ class MultiFileSink:
 def _sanitize(raw: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "_", raw).strip("_")
     return cleaned or "unknown"
+
+
+def _java_service_tag(service: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", service).strip("-_")
+    return (cleaned or "app").replace("_", "-").upper()
+
+
+def _stacktrace_lines(logger_name: str, exception: str | None) -> list[str]:
+    if not exception:
+        return []
+    class_name = logger_name.split(".")[-1] if logger_name else "Controller"
+    base = class_name.split("$")[0]
+    return [
+        exception,
+        f"\tat {logger_name}.handle({base}.java:123)",
+        f"\tat {logger_name}.dispatch({base}.java:88)",
+        f"\tat java.base/java.lang.Thread.run(Thread.java:840)",
+    ]

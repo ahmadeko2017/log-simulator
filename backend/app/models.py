@@ -38,6 +38,25 @@ class Scenario(BaseModel):
     burst_duration_sec: Optional[int] = Field(default=None, ge=1, description="How long burst lasts in seconds")
     cooldown_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Probability after burst cooldown")
     expected_alert: Optional[str] = Field(default=None, description="Hint for expected alert or SLA")
+    java_overrides: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="Optional overrides for java_app log fields (e.g., user_name, ip_address, thread_name)",
+    )
+    java_stacktrace_enabled: Optional[bool] = Field(
+        default=True, description="Enable or disable stacktrace emission for java_app logs"
+    )
+    java_field_flags: Optional[Dict[str, bool]] = Field(
+        default=None,
+        description="Toggle individual java_app fields (user, reason, ip, trace, agent)",
+    )
+    linux_overrides: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="Optional overrides for linux_syslog fields (host, service, severity, message, pid)",
+    )
+    linux_field_flags: Optional[Dict[str, bool]] = Field(
+        default=None,
+        description="Toggle individual linux_syslog fields (host, service, pid, severity, message)",
+    )
 
     @field_validator("probability")
     @classmethod
@@ -61,6 +80,11 @@ class ScenarioCreate(BaseModel):
     burst_duration_sec: Optional[int] = Field(default=None, ge=1)
     cooldown_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     expected_alert: Optional[str] = None
+    java_overrides: Optional[Dict[str, str]] = None
+    java_stacktrace_enabled: Optional[bool] = True
+    java_field_flags: Optional[Dict[str, bool]] = None
+    linux_overrides: Optional[Dict[str, str]] = None
+    linux_field_flags: Optional[Dict[str, bool]] = None
 
     @field_validator("probability")
     @classmethod
@@ -83,6 +107,11 @@ class ScenarioUpdate(BaseModel):
     burst_duration_sec: Optional[int] = Field(default=None, ge=1)
     cooldown_rate: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     expected_alert: Optional[str] = None
+    java_overrides: Optional[Dict[str, str]] = None
+    java_stacktrace_enabled: Optional[bool] = None
+    java_field_flags: Optional[Dict[str, bool]] = None
+    linux_overrides: Optional[Dict[str, str]] = None
+    linux_field_flags: Optional[Dict[str, bool]] = None
 
 
 class Event(BaseModel):

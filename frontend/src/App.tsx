@@ -16,6 +16,11 @@ type ScenarioFormState = {
   expected_alert: string;
   message: string;
   enabled: boolean;
+  java_overrides: Record<string, string>;
+  java_stacktrace_enabled: boolean;
+  java_field_flags: Record<string, boolean>;
+  linux_overrides: Record<string, string>;
+  linux_field_flags: Record<string, boolean>;
 };
 
 const severityColors: Record<'dark' | 'light', Record<Severity, string>> = {
@@ -33,6 +38,125 @@ const severityColors: Record<'dark' | 'light', Record<Severity, string>> = {
   },
 };
 const platformOptions = ['linux_syslog', 'nginx_error', 'java_app', 'api_json', 'k8s_event', 'aws_cloudwatch', 'mq_broker'];
+const platformTooltips: Record<string, string> = {
+  java_app:
+    'Java format: 2025-11-29 16:42:11.824 ERROR [AUTH-SERVICE] [http-nio-8080-exec-12]\\nc.b.n.auth.service.LoginService - Authentication failed\\nUser: johndoe\\nReason: Invalid credentials\\nIP: 10.12.45.23\\nTraceID: f92c91b2c5844d0e9d2c29dfe13c6e74',
+};
+
+const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+const formatJavaTime = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(
+    d.getMinutes()
+  )}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+const javaServiceTag = (raw: string) => {
+  const cleaned = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-_]+|[-_]+$/g, '');
+  return (cleaned || 'APP').replace(/_/g, '-').toUpperCase();
+};
+const javaLoggerName = (tag: string) => {
+  const parts = tag.toLowerCase().split(/[-_]+/).filter(Boolean);
+  const packageName = ['c', 'b', 'n', ...parts, 'service'].join('.');
+  const classStub = parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('') || 'App';
+  const className = classStub.toLowerCase().endsWith('service') ? classStub : `${classStub}Service`;
+  return `${packageName}.${className}`;
+};
+const formatLinuxTime = (d: Date) =>
+  d.toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(',', '');
+
+type JavaPreviewInput = Pick<Scenario, 'application' | 'severity' | 'message'> & {
+  id?: string;
+  name?: string;
+  java_stacktrace_enabled?: boolean | null;
+};
+
+function Toggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+        checked ? 'bg-sky-500' : 'bg-slate-500/60'
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+          checked ? 'translate-x-5' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
+const buildJavaPreview = (
+  scenario: JavaPreviewInput,
+  overrides?: Record<string, string>,
+  includeStacktrace = true,
+  fieldFlags?: Record<string, boolean>
+) => {
+  const ts = formatJavaTime(new Date());
+  const ov = overrides || {};
+  const flags = {
+    user: true,
+    reason: true,
+    ip: true,
+    trace: true,
+    agent: true,
+    ...(fieldFlags || {}),
+  };
+  const serviceTag = javaServiceTag(ov.service || scenario.application || scenario.id || scenario.name || 'APP');
+  const logger = ov.logger_name || javaLoggerName(serviceTag);
+  const reason = ov.reason || (scenario.message.toLowerCase().includes('auth') ? 'Invalid credentials' : scenario.message);
+  const user = ov.user_name || 'johndoe';
+  const ip = ov.ip_address || '10.12.45.23';
+  const trace = ov.trace_id || 'f92c91b2c5844d0e9d2c29dfe13c6e74';
+  const span = ov.span_id || 'span-1';
+  const session = ov.session_id || 'sess-12345';
+  const method = ov.http_method || 'POST';
+  const path = ov.http_path || '/api/login';
+  const agent = ov.user_agent || 'Mobile/17.4 (iOS)';
+  const thread = ov.thread_name || 'http-nio-8080-exec-12';
+  const exception = ov.exception || 'java.lang.SecurityException: Invalid credentials';
+  let out = `${ts} ${scenario.severity} [${serviceTag}] [${thread}]
+${logger} - ${scenario.message}
+${flags.user ? `User: ${user}\n` : ''}${flags.reason ? `Reason: ${reason}\n` : ''}${flags.ip ? `IP: ${ip}\n` : ''}${flags.trace ? `TraceID: ${trace} | Span: ${span} | Session: ${session} | Req: ${method} ${path}\n` : ''}${flags.agent ? `Agent: ${agent}` : ''}`.trimEnd();
+  if (includeStacktrace) {
+    out += `\nStacktrace:\n${exception}\n\\tat ${logger}.handle(${serviceTag}.java:123)\n\\tat ${logger}.dispatch(${serviceTag}.java:88)\n\\tat java.base/java.lang.Thread.run(Thread.java:840)`;
+  }
+  return out;
+};
+
+const buildLinuxPreview = (
+  scenario: Pick<Scenario, 'severity' | 'message'> & { host?: string; service?: string },
+  overrides?: Record<string, string>,
+  fieldFlags?: Record<string, boolean>
+) => {
+  const ts = formatLinuxTime(new Date());
+  const ov = overrides || {};
+  const flags = {
+    host: true,
+    service: true,
+    pid: true,
+    severity: true,
+    message: true,
+    ...(fieldFlags || {}),
+  };
+  const host = ov.host || scenario.service || 'app01';
+  const service = ov.service || scenario.service || 'service';
+  const pid = ov.pid || '1234';
+  const severity = ov.severity || scenario.severity;
+  const message = ov.message || scenario.message;
+  const parts = [ts];
+  parts.push(flags.host ? host : '-');
+  parts.push(flags.service ? `${service}[${flags.pid ? pid : ''}]` : '-');
+  let line = parts.join(' ') + ': ';
+  const sevPart = flags.severity ? severity : '';
+  const msgPart = flags.message ? message : '';
+  if (sevPart && msgPart) line += `${sevPart} - ${msgPart}`;
+  else if (sevPart) line += sevPart;
+  else line += msgPart;
+  return line;
+};
 
 function App() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
@@ -67,6 +191,23 @@ function App() {
     expected_alert: '',
     message: '',
     enabled: true,
+    java_overrides: {},
+    java_stacktrace_enabled: true,
+    java_field_flags: {
+      user: true,
+      reason: true,
+      ip: true,
+      trace: true,
+      agent: true,
+    },
+    linux_overrides: {},
+    linux_field_flags: {
+      host: true,
+      service: true,
+      pid: true,
+      severity: true,
+      message: true,
+    },
   });
   const [editingScenario, setEditingScenario] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -287,6 +428,7 @@ function App() {
                 {log.platforms.map((p) => (
                   <span
                     key={p}
+                    title={platformTooltips[p] || ''}
                     className={`text-[10px] px-2 py-1 rounded-full ${
                       theme === 'dark'
                         ? 'bg-slate-700/70 text-slate-200'
@@ -308,7 +450,7 @@ function App() {
                   } rounded-lg px-2 py-2`}
                 >
                   <p className="text-[11px] uppercase tracking-wide">{platform}</p>
-                  <code className={`${textPrimary} block break-words`}>{text}</code>
+                  <code className={`${textPrimary} block break-words whitespace-pre-wrap`}>{text}</code>
                 </div>
               ))}
             </div>
@@ -318,6 +460,9 @@ function App() {
                 <span>trace: {String(log.extra?.trace_id ?? '')}</span>
                 <span>span: {String(log.extra?.span_id ?? '')}</span>
                 <span>user: {String(log.extra?.user_id ?? '')}</span>
+                <span>ip: {String(log.extra?.ip_address ?? '')}</span>
+                <span>session: {String(log.extra?.session_id ?? '')}</span>
+                <span>req: {`${String(log.extra?.http_method ?? '')} ${String(log.extra?.http_path ?? '')}`}</span>
                 <span>tenant: {String(log.extra?.tenant ?? '')}</span>
                 <span>region: {String(log.extra?.region ?? '')}</span>
                 <span>env: {String(log.extra?.env ?? '')}</span>
@@ -408,6 +553,38 @@ function App() {
   const handleScenarioInput = (field: string, value: string | boolean | number) => {
     setScenarioForm((prev) => ({ ...prev, [field]: value }));
   };
+  const handleJavaOverride = (field: string, value: string) => {
+    setScenarioForm((prev) => ({
+      ...prev,
+      java_overrides: { ...(prev.java_overrides || {}), [field]: value },
+    }));
+  };
+  const handleJavaFlag = (field: string, value: boolean) => {
+    setScenarioForm((prev) => ({
+      ...prev,
+      java_field_flags: { ...(prev.java_field_flags || {}), [field]: value },
+    }));
+  };
+  const handleLinuxOverride = (field: string, value: string) => {
+    setScenarioForm((prev) => ({
+      ...prev,
+      linux_overrides: { ...(prev.linux_overrides || {}), [field]: value },
+    }));
+  };
+  const handleLinuxFlag = (field: string, value: boolean) => {
+    setScenarioForm((prev) => ({
+      ...prev,
+      linux_field_flags: { ...(prev.linux_field_flags || {}), [field]: value },
+    }));
+  };
+  const resetJavaOverrides = () => {
+    setScenarioForm((prev) => ({
+      ...prev,
+      java_overrides: {},
+      java_field_flags: { user: true, reason: true, ip: true, trace: true, agent: true },
+      java_stacktrace_enabled: true,
+    }));
+  };
   const toggleScenarioPlatform = (platform: string) => {
     setScenarioForm((prev) => {
       const exists = prev.platforms.includes(platform);
@@ -421,6 +598,9 @@ function App() {
     const burstDuration =
       scenarioForm.burst_duration_sec === '' ? undefined : Number(scenarioForm.burst_duration_sec);
     const cooldown = scenarioForm.cooldown_rate === '' ? undefined : Number(scenarioForm.cooldown_rate);
+    const javaOverrides = Object.fromEntries(
+      Object.entries(scenarioForm.java_overrides || {}).filter(([, v]) => v !== '')
+    );
     const payload = {
       name: scenarioForm.name,
       severity: scenarioForm.severity,
@@ -434,6 +614,13 @@ function App() {
       burst_duration_sec: burstDuration,
       cooldown_rate: cooldown,
       expected_alert: scenarioForm.expected_alert || undefined,
+      java_overrides: Object.keys(javaOverrides).length ? javaOverrides : undefined,
+      java_stacktrace_enabled: scenarioForm.java_stacktrace_enabled,
+      java_field_flags: scenarioForm.java_field_flags,
+      linux_overrides: Object.keys(scenarioForm.linux_overrides || {}).length
+        ? scenarioForm.linux_overrides
+        : undefined,
+      linux_field_flags: scenarioForm.linux_field_flags,
     };
     setLoading(true);
     try {
@@ -456,6 +643,23 @@ function App() {
         expected_alert: '',
         message: '',
         enabled: true,
+        java_overrides: {},
+        java_stacktrace_enabled: true,
+        java_field_flags: {
+          user: true,
+          reason: true,
+          ip: true,
+          trace: true,
+          agent: true,
+        },
+        linux_overrides: {},
+        linux_field_flags: {
+          host: true,
+          service: true,
+          pid: true,
+          severity: true,
+          message: true,
+        },
       });
       setEditingScenario(null);
       setShowScenarioForm(false);
@@ -484,6 +688,24 @@ function App() {
       expected_alert: scenario.expected_alert ?? '',
       message: scenario.message,
       enabled: scenario.enabled,
+      java_overrides: scenario.java_overrides || {},
+      java_stacktrace_enabled:
+        typeof scenario.java_stacktrace_enabled === 'boolean' ? scenario.java_stacktrace_enabled : true,
+      java_field_flags: scenario.java_field_flags || {
+        user: true,
+        reason: true,
+        ip: true,
+        trace: true,
+        agent: true,
+      },
+      linux_overrides: scenario.linux_overrides || {},
+      linux_field_flags: scenario.linux_field_flags || {
+        host: true,
+        service: true,
+        pid: true,
+        severity: true,
+        message: true,
+      },
     });
   }
 
@@ -813,6 +1035,7 @@ function App() {
                         {evt.platforms.map((p) => (
                           <span
                             key={p}
+                            title={platformTooltips[p] || ''}
                             className={`text-xs px-2 py-1 rounded-full ${
                               theme === 'dark'
                                 ? 'bg-slate-700/70 text-slate-200'
@@ -825,15 +1048,18 @@ function App() {
                       </div>
                       <details className="mt-1 text-xs text-slate-400">
                         <summary className="cursor-pointer text-slate-300">context</summary>
-                        <div className="mt-1 flex flex-wrap gap-3">
-                          <span>trace: {String(evt.extra?.trace_id ?? '')}</span>
-                          <span>span: {String(evt.extra?.span_id ?? '')}</span>
-                          <span>user: {String(evt.extra?.user_id ?? '')}</span>
-                          <span>tenant: {String(evt.extra?.tenant ?? '')}</span>
-                          <span>region: {String(evt.extra?.region ?? '')}</span>
-                          <span>env: {String(evt.extra?.env ?? '')}</span>
-                        </div>
-                      </details>
+                      <div className="mt-1 flex flex-wrap gap-3">
+                        <span>trace: {String(evt.extra?.trace_id ?? '')}</span>
+                        <span>span: {String(evt.extra?.span_id ?? '')}</span>
+                        <span>user: {String(evt.extra?.user_id ?? '')}</span>
+                        <span>ip: {String(evt.extra?.ip_address ?? '')}</span>
+                        <span>session: {String(evt.extra?.session_id ?? '')}</span>
+                        <span>req: {`${String(evt.extra?.http_method ?? '')} ${String(evt.extra?.http_path ?? '')}`}</span>
+                        <span>tenant: {String(evt.extra?.tenant ?? '')}</span>
+                        <span>region: {String(evt.extra?.region ?? '')}</span>
+                        <span>env: {String(evt.extra?.env ?? '')}</span>
+                      </div>
+                    </details>
                     </div>
                   </div>
                 ))}
@@ -933,6 +1159,11 @@ function App() {
                               expected_alert: '',
                               message: '',
                               enabled: true,
+                              java_overrides: {},
+                              java_stacktrace_enabled: true,
+                              java_field_flags: { user: true, reason: true, ip: true, trace: true, agent: true },
+                              linux_overrides: {},
+                              linux_field_flags: { host: true, service: true, pid: true, severity: true, message: true },
                             });
                           }}
                           className={`text-sm ${theme === 'dark' ? 'text-slate-300 hover:text-sky-200' : 'text-slate-600 hover:text-sky-600'}`}
@@ -1032,30 +1263,7 @@ function App() {
                         placeholder="e.g. 0.05"
                       />
                     </div>
-                    <div className="space-y-2">
-                      <label className={`block text-sm ${mutedText}`}>Platforms</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {platformOptions.map((opt) => (
-                          <label
-                            key={opt}
-                            className={`flex items-center gap-2 text-sm rounded-lg px-2 py-2 border ${
-                              theme === 'dark'
-                                ? 'text-slate-200 bg-slate-800/60 border-slate-700'
-                                : 'text-slate-800 bg-white border-slate-300'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={scenarioForm.platforms.includes(opt)}
-                            onChange={() => toggleScenarioPlatform(opt)}
-                            className="h-4 w-4 accent-sky-400"
-                          />
-                          <span>{opt}</span>
-                        </label>
-                      ))}
-                      </div>
-                    </div>
-                    <div className="space-y-2 md:col-span-2">
+                    <div className="space-y-2 md:col-span-1">
                       <label className={`block text-sm ${mutedText}`}>Other pattern (regex, optional)</label>
                       <input
                         value={scenarioForm.pattern}
@@ -1065,6 +1273,133 @@ function App() {
                       />
                       <p className={`text-xs ${mutedText}`}>Gunakan untuk platform custom/other; disimpan sebagai pola regex.</p>
                     </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <label className={`block text-sm ${mutedText}`}>Platforms</label>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {platformOptions.map((opt) => {
+                          const checked = scenarioForm.platforms.includes(opt);
+                          return (
+                            <div
+                              key={opt}
+                              title={platformTooltips[opt] || ''}
+                              className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 border ${
+                                theme === 'dark'
+                                  ? 'text-slate-200 bg-slate-800/60 border-slate-700'
+                                  : 'text-slate-800 bg-white border-slate-300'
+                              }`}
+                            >
+                              <div className="flex flex-col">
+                                <span className="font-medium">{opt}</span>
+                                {platformTooltips[opt] && opt !== 'java_app' && (
+                                  <span className={`text-[11px] ${mutedText}`}>Preview tooltip tersedia</span>
+                                )}
+                              </div>
+                              <Toggle checked={checked} onChange={() => toggleScenarioPlatform(opt)} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {scenarioForm.platforms.includes('linux_syslog') && (
+                      <div
+                        className={`space-y-2 md:col-span-2 rounded-lg border px-3 py-3 ${
+                          theme === 'dark'
+                            ? 'border-slate-800 bg-slate-900/60'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <p className="text-sm font-semibold">Linux syslog (advanced)</p>
+                            <p className={`text-xs ${mutedText}`}>Override host/service/pid/severity/message or hide lines.</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setScenarioForm((prev) => ({
+                                ...prev,
+                                linux_overrides: {},
+                                linux_field_flags: { host: true, service: true, pid: true, severity: true, message: true },
+                              }))
+                            }
+                            className="text-xs px-2 py-1 rounded border border-slate-300 text-slate-700 hover:border-sky-400"
+                          >
+                            Reset Linux
+                          </button>
+                        </div>
+                        <div className="grid md:grid-cols-2 gap-2">
+                          <input
+                            value={scenarioForm.linux_overrides.host || ''}
+                            onChange={(e) => handleLinuxOverride('host', e.target.value)}
+                            placeholder="Host (e.g. app01)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.linux_overrides.service || ''}
+                            onChange={(e) => handleLinuxOverride('service', e.target.value)}
+                            placeholder="Service (e.g. auth-service)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.linux_overrides.pid || ''}
+                            onChange={(e) => handleLinuxOverride('pid', e.target.value)}
+                            placeholder="PID (e.g. 1234)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.linux_overrides.severity || ''}
+                            onChange={(e) => handleLinuxOverride('severity', e.target.value)}
+                            placeholder="Severity override (INFO/WARN/ERROR)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.linux_overrides.message || ''}
+                            onChange={(e) => handleLinuxOverride('message', e.target.value)}
+                            placeholder="Message override"
+                            className={inputClass}
+                          />
+                        </div>
+                        <div className="grid md:grid-cols-3 gap-2 text-sm">
+                          {(['host', 'service', 'pid', 'severity', 'message'] as const).map((k) => (
+                            <label
+                              key={k}
+                              className="flex items-center justify-between gap-3 border rounded-lg px-3 py-2"
+                            >
+                              <span className={textPrimary}>Include {k}</span>
+                              <Toggle checked={scenarioForm.linux_field_flags[k]} onChange={(v) => handleLinuxFlag(k, v)} />
+                            </label>
+                          ))}
+                        </div>
+                        <div className="text-xs flex items-center gap-2 flex-wrap">
+                          <span className={mutedText}>Preview</span>
+                          <div className="flex flex-wrap gap-1">
+                            {(['host', 'service', 'pid', 'severity', 'message'] as const).map((k) => (
+                              <span
+                                key={k}
+                                className={`px-2 py-1 rounded-full border text-[11px] ${
+                                  scenarioForm.linux_field_flags[k]
+                                    ? 'border-emerald-400 text-emerald-600 bg-emerald-50'
+                                    : 'border-slate-300 text-slate-500 bg-slate-100'
+                                }`}
+                              >
+                                {k}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <pre className={`${textPrimary} text-xs whitespace-pre-wrap`}>
+                          {buildLinuxPreview(
+                            {
+                              severity: scenarioForm.severity,
+                              message: scenarioForm.message || 'Sample linux log',
+                              service: scenarioForm.application || 'service',
+                            },
+                            scenarioForm.linux_overrides,
+                            scenarioForm.linux_field_flags
+                          )}
+                        </pre>
+                      </div>
+                    )}
                     <div className="space-y-2 md:col-span-2">
                       <label className={`block text-sm ${mutedText}`}>Expected alert (hint)</label>
                       <input
@@ -1083,6 +1418,208 @@ function App() {
                         placeholder="Short error message"
                       />
                     </div>
+                    {scenarioForm.platforms.includes('java_app') && (
+                      <div
+                        className={`space-y-2 md:col-span-2 rounded-lg border px-3 py-3 ${
+                          theme === 'dark'
+                            ? 'border-slate-800 bg-slate-900/60'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <p className="text-sm font-semibold">Java custom fields (optional)</p>
+                            <p className={`text-xs ${mutedText}`}>Kosongkan untuk nilai otomatis; centang untuk sembunyikan/ tampilkan.</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setScenarioForm((prev) => ({
+                                  ...prev,
+                                  java_field_flags: {
+                                    ...(prev.java_field_flags || {}),
+                                    user: true,
+                                    reason: true,
+                                    ip: true,
+                                    trace: true,
+                                    agent: true,
+                                  },
+                                }));
+                              }}
+                              className="text-xs px-2 py-1 rounded border border-slate-300 text-slate-700 hover:border-sky-400"
+                            >
+                              Show all lines
+                            </button>
+                            <button
+                              type="button"
+                              onClick={resetJavaOverrides}
+                              className="text-xs px-2 py-1 rounded border border-slate-300 text-slate-700 hover:border-rose-400"
+                            >
+                              Clear overrides
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid md:grid-cols-2 gap-2">
+                          <input
+                            value={scenarioForm.java_overrides.service || ''}
+                            onChange={(e) => handleJavaOverride('service', e.target.value)}
+                            placeholder="Service name (e.g. auth-service)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.user_name || ''}
+                            onChange={(e) => handleJavaOverride('user_name', e.target.value)}
+                            placeholder="User (e.g. johndoe)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.ip_address || ''}
+                            onChange={(e) => handleJavaOverride('ip_address', e.target.value)}
+                            placeholder="IP (e.g. 10.12.45.23)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.trace_id || ''}
+                            onChange={(e) => handleJavaOverride('trace_id', e.target.value)}
+                            placeholder="Trace ID"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.span_id || ''}
+                            onChange={(e) => handleJavaOverride('span_id', e.target.value)}
+                            placeholder="Span ID"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.session_id || ''}
+                            onChange={(e) => handleJavaOverride('session_id', e.target.value)}
+                            placeholder="Session ID"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.http_method || ''}
+                            onChange={(e) => handleJavaOverride('http_method', e.target.value)}
+                            placeholder="HTTP method (e.g. POST)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.http_path || ''}
+                            onChange={(e) => handleJavaOverride('http_path', e.target.value)}
+                            placeholder="HTTP path (e.g. /api/login)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.user_agent || ''}
+                            onChange={(e) => handleJavaOverride('user_agent', e.target.value)}
+                            placeholder="User agent"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.thread_name || ''}
+                            onChange={(e) => handleJavaOverride('thread_name', e.target.value)}
+                            placeholder="Thread name"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.logger_name || ''}
+                            onChange={(e) => handleJavaOverride('logger_name', e.target.value)}
+                            placeholder="Logger (e.g. c.b.n.auth.LoginService)"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.reason || ''}
+                            onChange={(e) => handleJavaOverride('reason', e.target.value)}
+                            placeholder="Reason"
+                            className={inputClass}
+                          />
+                          <input
+                            value={scenarioForm.java_overrides.exception || ''}
+                            onChange={(e) => handleJavaOverride('exception', e.target.value)}
+                            placeholder="Exception line"
+                            className={inputClass}
+                          />
+                          <div className="grid grid-cols-2 gap-2 text-sm md:col-span-2">
+                            <label className="flex items-center justify-between gap-3 border rounded-lg px-3 py-2">
+                              <div className="text-sm">
+                                <p className={textPrimary}>Include stacktrace</p>
+                                <p className={`text-xs ${mutedText}`}>Toggle stacktrace lines in Java log</p>
+                              </div>
+                              <Toggle
+                                checked={scenarioForm.java_stacktrace_enabled}
+                                onChange={(v) => handleScenarioInput('java_stacktrace_enabled', v)}
+                              />
+                            </label>
+                            {(['user', 'reason', 'ip', 'trace', 'agent'] as const).map((k) => (
+                              <label
+                                key={k}
+                                className="flex items-center justify-between gap-3 border rounded-lg px-3 py-2"
+                              >
+                                <span className={textPrimary}>Include {k}</span>
+                                <Toggle
+                                  checked={scenarioForm.java_field_flags[k]}
+                                  onChange={(v) => handleJavaFlag(k, v)}
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {scenarioForm.platforms.includes('java_app') && (
+                      <div
+                        className={`space-y-2 md:col-span-2 rounded-lg border px-3 py-2 ${
+                          theme === 'dark'
+                            ? 'border-slate-800 bg-slate-900/60'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <p className="text-xs uppercase tracking-wide">Java log preview</p>
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className={`${mutedText}`}>Preview</span>
+                          <div className="flex flex-wrap gap-1">
+                            {(['user', 'reason', 'ip', 'trace', 'agent'] as const).map((k) => (
+                              <span
+                                key={k}
+                                className={`px-2 py-1 rounded-full border text-[11px] ${
+                                  scenarioForm.java_field_flags[k]
+                                    ? 'border-emerald-400 text-emerald-600 bg-emerald-50'
+                                    : 'border-slate-300 text-slate-500 bg-slate-100'
+                                }`}
+                              >
+                                {k}
+                              </span>
+                            ))}
+                            <span
+                              className={`px-2 py-1 rounded-full border text-[11px] ${
+                                scenarioForm.java_stacktrace_enabled
+                                  ? 'border-emerald-400 text-emerald-600 bg-emerald-50'
+                                  : 'border-slate-300 text-slate-500 bg-slate-100'
+                              }`}
+                            >
+                              stacktrace
+                            </span>
+                          </div>
+                        </div>
+                        <pre className={`${textPrimary} text-xs whitespace-pre-wrap`}>
+                          {buildJavaPreview(
+                            {
+                              id: scenarioForm.name || 'NEW_SCENARIO',
+                              name: scenarioForm.name || 'New Scenario',
+                              application: scenarioForm.application || '',
+                              severity: scenarioForm.severity,
+                              message: scenarioForm.message || 'Authentication failed',
+                            },
+                            scenarioForm.java_overrides,
+                            scenarioForm.java_stacktrace_enabled,
+                            scenarioForm.java_field_flags
+                          )}
+                        </pre>
+                        <p className={`text-[11px] ${mutedText}`}>
+                          Preview follows the emitted format and updates as you type.
+                        </p>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <input
                         type="checkbox"
@@ -1200,7 +1737,11 @@ function App() {
                         </label>
                         <div className="grid grid-cols-1 gap-1">
                           {platformOptions.map((p) => (
-                            <label key={p} className="flex items-center gap-2 text-sm cursor-pointer">
+                            <label
+                              key={p}
+                              title={platformTooltips[p] || ''}
+                              className="flex items-center gap-2 text-sm cursor-pointer"
+                            >
                               <input
                                 type="checkbox"
                                 checked={platformViewFilter.includes(p)}
@@ -1255,20 +1796,82 @@ function App() {
                             </button>
                           </td>
                           <td className={`py-3 pr-4 font-semibold ${textPrimary}`}>
-                            <button
-                              onClick={() => setExpandedScenario(isExpanded ? null : scenario.id)}
-                              className={`text-left ${theme === 'dark' ? 'text-white hover:text-sky-200' : 'text-slate-900 hover:text-sky-600'}`}
-                            >
-                              {scenario.name}
-                            </button>
-                            {isExpanded && (
+                          <button
+                            onClick={() => setExpandedScenario(isExpanded ? null : scenario.id)}
+                            className={`text-left ${theme === 'dark' ? 'text-white hover:text-sky-200' : 'text-slate-900 hover:text-sky-600'}`}
+                          >
+                            {scenario.name}
+                          </button>
+                          {isExpanded && (
                               <div className={`mt-2 text-xs ${mutedText} space-y-1`}>
                                 <div>Message: {scenario.message}</div>
                                 {scenario.pattern && <div>Regex: {scenario.pattern}</div>}
                                 {scenario.expected_alert && <div>Alert hint: {scenario.expected_alert}</div>}
-                              </div>
-                            )}
-                          </td>
+                                {scenario.java_overrides && Object.keys(scenario.java_overrides).length > 0 && (
+                                  <div className="space-y-1">
+                                    <div className="font-semibold text-[11px] uppercase">Java overrides</div>
+                                    <div className="flex flex-wrap gap-2">
+                                      {Object.entries(scenario.java_overrides).map(([k, v]) => (
+                                        <span
+                                          key={k}
+                                          className={`text-[11px] px-2 py-1 rounded ${
+                                            theme === 'dark'
+                                              ? 'bg-slate-800 text-slate-200'
+                                              : 'bg-slate-100 text-slate-700 border border-slate-200'
+                                          }`}
+                                        >
+                                          {k}: {String(v)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {scenario.platforms.includes('linux_syslog') && (
+                                  <div
+                                    className={`mt-2 rounded-lg border px-3 py-2 ${
+                                      theme === 'dark'
+                                        ? 'border-slate-700 bg-slate-900/70 text-slate-200'
+                                        : 'border-slate-200 bg-white text-slate-900'
+                                    }`}
+                                  >
+                                    <p className="text-[11px] uppercase tracking-wide">Linux preview</p>
+                                    <pre className="text-xs whitespace-pre-wrap text-left">
+                                      {buildLinuxPreview(
+                                        {
+                                          severity: scenario.severity,
+                                          message: scenario.message,
+                                          service: scenario.application || 'service',
+                                        },
+                                        scenario.linux_overrides || undefined,
+                                        scenario.linux_field_flags || undefined
+                                      )}
+                                    </pre>
+                                  </div>
+                                )}
+                                {scenario.platforms.includes('java_app') && (
+                                  <div
+                                    className={`mt-2 rounded-lg border px-3 py-2 ${
+                                    theme === 'dark'
+                                      ? 'border-slate-700 bg-slate-900/70 text-slate-200'
+                                      : 'border-slate-200 bg-white text-slate-900'
+                                  }`}
+                                >
+                                  <p className="text-[11px] uppercase tracking-wide">Java preview</p>
+                                  <pre className="text-xs whitespace-pre-wrap text-left">
+                                    {buildJavaPreview(
+                                      scenario,
+                                      scenario.java_overrides || {},
+                                      typeof scenario.java_stacktrace_enabled === 'boolean'
+                                        ? scenario.java_stacktrace_enabled
+                                        : true,
+                                      scenario.java_field_flags || undefined
+                                    )}
+                                  </pre>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </td>
                           <td className={`py-3 pr-4 ${mutedText}`}>{scenario.application || '—'}</td>
                           <td className="py-3 pr-4">
                             <SeverityBadge severity={scenario.severity} theme={theme} />
@@ -1302,6 +1905,7 @@ function App() {
                               {scenario.platforms.map((p) => (
                                 <span
                                   key={p}
+                                  title={platformTooltips[p] || ''}
                                   className={`text-xs px-2 py-1 rounded-full ${
                                     theme === 'dark'
                                       ? 'bg-slate-800 text-slate-200'
@@ -1482,6 +2086,7 @@ function App() {
                     return (
                       <label
                         key={p}
+                        title={platformTooltips[p] || ''}
                         className={`flex items-center gap-2 text-sm rounded-lg px-3 py-2 cursor-pointer border ${
                           theme === 'dark'
                             ? 'text-slate-200 bg-slate-800/60 border-slate-700'

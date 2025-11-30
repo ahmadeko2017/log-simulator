@@ -15,7 +15,8 @@
     "burst_rate": 0.9,
     "burst_duration_sec": 30,
     "cooldown_rate": 0.08,
-    "expected_alert": "P1 within 2m (HTTP 5xx spike)"
+    "expected_alert": "P1 within 2m (HTTP 5xx spike)",
+    "java_overrides": null
   },
   "DB_CONN_TIMEOUT": {
     "id": "DB_CONN_TIMEOUT",
@@ -34,7 +35,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": "P1 within 3m (DB timeout)"
+    "expected_alert": "P1 within 3m (DB timeout)",
+    "java_overrides": null
   },
   "CACHE_STAMPEDE": {
     "id": "CACHE_STAMPEDE",
@@ -52,7 +54,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "AUTH_BRUTE_FORCE": {
     "id": "AUTH_BRUTE_FORCE",
@@ -65,12 +68,13 @@
       "api_json"
     ],
     "message": "Auth brute force / credential stuffing",
-    "enabled": true,
+    "enabled": false,
     "pattern": "(401|429).*(login|auth|token)",
     "burst_rate": 0.6,
     "burst_duration_sec": 25,
     "cooldown_rate": 0.05,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "TLS_HANDSHAKE_FAIL": {
     "id": "TLS_HANDSHAKE_FAIL",
@@ -88,7 +92,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "UPSTREAM_RESET": {
     "id": "UPSTREAM_RESET",
@@ -106,7 +111,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "GC_PAUSE": {
     "id": "GC_PAUSE",
@@ -123,7 +129,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "OOM_KILLED": {
     "id": "OOM_KILLED",
@@ -142,7 +149,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "DISK_FULL": {
     "id": "DISK_FULL",
@@ -160,7 +168,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "RATE_LIMIT_BURST": {
     "id": "RATE_LIMIT_BURST",
@@ -178,7 +187,8 @@
     "burst_rate": 0.7,
     "burst_duration_sec": 20,
     "cooldown_rate": 0.04,
-    "expected_alert": "P2 within 5m (429 burst)"
+    "expected_alert": "P2 within 5m (429 burst)",
+    "java_overrides": null
   },
   "KAFKA_LAG": {
     "id": "KAFKA_LAG",
@@ -197,7 +207,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "K8S_CRASHLOOP": {
     "id": "K8S_CRASHLOOP",
@@ -215,7 +226,8 @@
     "burst_rate": 0.25,
     "burst_duration_sec": 15,
     "cooldown_rate": 0.02,
-    "expected_alert": "P2 within 5m (CrashLoop)"
+    "expected_alert": "P2 within 5m (CrashLoop)",
+    "java_overrides": null
   },
   "NOISE_CACHE_INFO": {
     "id": "NOISE_CACHE_INFO",
@@ -233,7 +245,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "K8S_NODE_PRESSURE": {
     "id": "K8S_NODE_PRESSURE",
@@ -251,7 +264,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "AWS_THROTTLE": {
     "id": "AWS_THROTTLE",
@@ -269,7 +283,8 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
   },
   "MQ_BACKLOG": {
     "id": "MQ_BACKLOG",
@@ -287,6 +302,25 @@
     "burst_rate": null,
     "burst_duration_sec": null,
     "cooldown_rate": null,
-    "expected_alert": null
+    "expected_alert": null,
+    "java_overrides": null
+  },
+  "LOGIN_INVALID": {
+    "id": "LOGIN_INVALID",
+    "name": "Login Invalid",
+    "application": "Auth",
+    "severity": "ERROR",
+    "probability": 0.1,
+    "platforms": [
+      "java_app"
+    ],
+    "message": "Error Authentication",
+    "enabled": false,
+    "pattern": null,
+    "burst_rate": null,
+    "burst_duration_sec": 10,
+    "cooldown_rate": 1.0,
+    "expected_alert": null,
+    "java_overrides": null
   }
 }

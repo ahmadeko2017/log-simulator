@@ -69,6 +69,11 @@ class SimulationEngine:
                 burst_duration_sec=values.get("burst_duration_sec"),
                 cooldown_rate=values.get("cooldown_rate"),
                 expected_alert=values.get("expected_alert"),
+                java_overrides=values.get("java_overrides"),
+                java_stacktrace_enabled=values.get("java_stacktrace_enabled", True),
+                java_field_flags=values.get("java_field_flags"),
+                linux_overrides=values.get("linux_overrides"),
+                linux_field_flags=values.get("linux_field_flags"),
             )
         self.scenarios = scenarios
         # Reset burst state when reloading to avoid stale timers
@@ -142,15 +147,56 @@ class SimulationEngine:
     def _build_event(self, scenario: Scenario) -> Event:
         host = random.choice(["app01", "app02", "edge01", "edge02"])
         env = random.choice([settings.default_env, "staging", "prod"])
-        service = random.choice(["payment-api", "user-service", "nginx", "worker"])
+        service_override = scenario.java_overrides.get("service") if scenario.java_overrides else None
+        service = service_override or scenario.application or _service_for_scenario(scenario)
+        user = _user_hint()
+        reason = _reason_hint(scenario)
+        field_flags = scenario.java_field_flags or {}
+        linux_flags = scenario.linux_field_flags or {}
         extra = {
             "trace_id": f"trace-{random.randint(1000, 9999)}",
             "span_id": f"span-{random.randint(1000, 9999)}",
-            "user_id": f"user-{random.randint(10,99)}",
+            "user_id": user,
+            "user_name": user,
             "tenant": random.choice(["alpha", "beta", "gamma"]),
             "region": random.choice(["us-east-1", "us-west-2", "ap-southeast-1"]),
             "env": env,
+            "ip_address": _private_ip(),
+            "thread_name": _java_thread_name(),
+            "logger_name": _java_logger_name(service),
+            "reason": reason,
+            "session_id": f"sess-{random.randint(10000,99999)}",
+            "http_method": random.choice(["GET", "POST", "PUT", "DELETE"]),
+            "http_path": random.choice(["/api/login", "/api/payments", "/health", "/api/profile"]),
+            "user_agent": random.choice(
+                [
+                    "Mobile/17.4 (iOS)",
+                    "Chrome/120.0",
+                    "Firefox/119.0",
+                    "Android/14 okhttp",
+                ]
+            ),
+            "exception": _exception_hint(scenario),
+            "stacktrace_enabled": scenario.java_stacktrace_enabled
+            if scenario.java_stacktrace_enabled is not None
+            else True,
+            "java_field_flags": field_flags,
+            "linux_field_flags": linux_flags,
         }
+        if scenario.java_overrides:
+            for key, value in scenario.java_overrides.items():
+                if value is None:
+                    continue
+                if key == "service":
+                    service = value
+                extra[key] = value
+            if service_override and "logger_name" not in scenario.java_overrides:
+                extra["logger_name"] = _java_logger_name(service)
+        if scenario.linux_overrides:
+            for key, value in scenario.linux_overrides.items():
+                if value is None:
+                    continue
+                extra[f"linux_{key}"] = value
         event = Event.build(
             severity=scenario.severity,
             scenario=scenario.id,
@@ -251,6 +297,11 @@ class SimulationEngine:
             burst_duration_sec=payload.burst_duration_sec,
             cooldown_rate=payload.cooldown_rate,
             expected_alert=payload.expected_alert,
+            java_overrides=payload.java_overrides,
+            java_stacktrace_enabled=payload.java_stacktrace_enabled,
+            java_field_flags=payload.java_field_flags,
+            linux_overrides=payload.linux_overrides,
+            linux_field_flags=payload.linux_field_flags,
         )
         self.scenarios[scenario_id] = scenario
         self.persist_scenarios()
@@ -271,6 +322,11 @@ class SimulationEngine:
             burst_duration_sec=payload.burst_duration_sec,
             cooldown_rate=payload.cooldown_rate,
             expected_alert=payload.expected_alert,
+            java_overrides=payload.java_overrides,
+            java_stacktrace_enabled=payload.java_stacktrace_enabled,
+            java_field_flags=payload.java_field_flags,
+            linux_overrides=payload.linux_overrides,
+            linux_field_flags=payload.linux_field_flags,
         )
         self.scenarios[scenario_id] = scenario
         self.persist_scenarios()
@@ -313,3 +369,95 @@ class SimulationEngine:
 
     def unsubscribe(self, queue: asyncio.Queue[Event]) -> None:
         self._subscribers.discard(queue)
+
+
+def _private_ip() -> str:
+    return f"10.{random.randint(0, 255)}.{random.randint(0, 255)}.{random.randint(1, 254)}"
+
+
+def _java_thread_name() -> str:
+    return f"http-nio-8080-exec-{random.randint(3, 32)}"
+
+
+def _java_logger_name(service: str) -> str:
+    words = [w for w in re.split(r"[^a-zA-Z0-9]+", service or "") if w]
+    cleaned = [w for w in words if w.lower() not in {"svc"}]
+    base_package = [w.lower() for w in cleaned if w.lower() != "service"]
+    package = ".".join(["c", "b", "n"] + base_package + ["service"])
+    class_stub = "".join(w.capitalize() for w in (base_package or ["app"]))
+    class_name = class_stub or "App"
+    if not class_name.lower().endswith("service"):
+        class_name += "Service"
+    return f"{package}.{class_name}"
+
+
+def _user_hint() -> str:
+    return random.choice(
+        [
+            "johndoe",
+            "janedoe",
+            "svc-auth",
+            "api-gateway",
+            "mobile-client",
+        ]
+    )
+
+
+def _service_for_scenario(scenario: Scenario) -> str:
+    name = scenario.id.lower()
+    msg = scenario.message.lower()
+    if "auth" in name or "login" in msg:
+        return "auth-service"
+    if "db" in name or "database" in msg:
+        return "db-service"
+    if "cache" in name or "redis" in msg:
+        return "cache-service"
+    if "kafka" in name or "mq" in msg:
+        return "event-processor"
+    if "k8s" in name or "pod" in msg:
+        return "edge-gateway"
+    return random.choice(
+        ["payment-api", "user-service", "edge-gateway", "worker", "order-service"]
+    )
+
+
+def _reason_hint(scenario: Scenario) -> str:
+    msg = scenario.message
+    lower_id = scenario.id.lower()
+    lower_msg = scenario.message.lower()
+    if "auth" in lower_id or "login" in lower_msg:
+        return random.choice(
+            [
+                "Invalid credentials",
+                "Account locked",
+                "MFA challenge failed",
+                "Password expired",
+            ]
+        )
+    if "db" in lower_id or "database" in lower_msg:
+        return random.choice(
+            [
+                "Connection timed out to primary",
+                "Pool exhausted",
+                "Replica unavailable",
+            ]
+        )
+    if "timeout" in lower_msg:
+        return "Request timed out"
+    if "cache" in lower_id or "cache" in lower_msg:
+        return "Cache backend slow response"
+    return msg
+
+
+def _exception_hint(scenario: Scenario) -> str | None:
+    lower_id = scenario.id.lower()
+    lower_msg = scenario.message.lower()
+    if "auth" in lower_id or "login" in lower_msg:
+        return "java.lang.SecurityException: Invalid credentials"
+    if "db" in lower_id or "database" in lower_msg:
+        return "java.sql.SQLTimeoutException: Connection timed out"
+    if "timeout" in lower_msg:
+        return "java.net.SocketTimeoutException: Read timed out"
+    if "cache" in lower_msg:
+        return "redis.clients.jedis.exceptions.JedisConnectionException: Timeout"
+    return None
